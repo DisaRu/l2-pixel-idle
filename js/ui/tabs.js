@@ -1,16 +1,16 @@
-import { getCloudStatus, fetchArenaLeaderboard } from "../engine/cloud.js?v=45";
+import { getCloudStatus, fetchArenaLeaderboard } from "../engine/cloud.js?v=46";
 let cachedLadder = [];
 let ladderFetchedAt = 0;
-import { isArenaEligibleHero, getHeroArenaStats, calcHeroCombatPower, getSquadArenaPower } from '../engine/arena.js?v=45';
-import { ITEMS } from '../config/items.js?v=45';
-import { BASE_CLASSES, calculateHeroStats, getEnchantBonus, STAT_TRAIN_DEFS, getStatTrainBundle } from '../config/stats.js?v=45';
-import { SKILLS, getSkillUpgradeCost, getSkillPower, getSkillEnchantInfo } from '../config/skills.js?v=45';
-import { RECIPES } from '../config/recipes.js?v=45';
-import { ZONES } from '../config/zones.js?v=45';
+import { isArenaEligibleHero, getHeroArenaStats, calcHeroCombatPower, getSquadArenaPower } from '../engine/arena.js?v=46';
+import { ITEMS } from '../config/items.js?v=46';
+import { BASE_CLASSES, calculateHeroStats, getEnchantBonus, STAT_TRAIN_DEFS, getStatTrainBundle } from '../config/stats.js?v=46';
+import { SKILLS, getSkillUpgradeCost, getSkillPower, getSkillEnchantInfo } from '../config/skills.js?v=46';
+import { RECIPES } from '../config/recipes.js?v=46';
+import { ZONES } from '../config/zones.js?v=46';
 import {
   getItemCount, addItem, removeItem, getPetStats,
   findItemWearer, saveRootToActiveHero, getActiveHero
-} from '../engine/state.js?v=45';
+} from '../engine/state.js?v=46';
 
 let activeLogSub = 'damage';
 let equipSlotPicker = null;
@@ -443,13 +443,11 @@ export function renderTab(tabId, container, state, assets, callbacks) {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;">
         <div>${statusBadge}<span style="color:var(--text-dim);">${savedInfo}</span></div>
         <div style="display:flex;gap:6px;">
-          <button id="btn-cloud-save" class="l2-btn" style="padding:4px 8px;font-size:10px;">Сохранить</button>
           <button id="btn-cloud-logout" class="l2-btn" style="padding:4px 8px;font-size:10px;border-color:#ef4444;color:#fca5a5;">Выйти</button>
         </div>
       </div>
     `;
     container.appendChild(cloudCard);
-    cloudCard.querySelector("#btn-cloud-save")?.addEventListener("click", () => callbacks.onCloudSave?.());
     cloudCard.querySelector("#btn-cloud-logout")?.addEventListener("click", () => callbacks.onCloudLogout?.());
 
     return;

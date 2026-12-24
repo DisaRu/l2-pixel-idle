@@ -1,6 +1,6 @@
-import { getSquadArenaPower, getHeroArenaStats } from './arena.js?v=45';
+import { getSquadArenaPower, getHeroArenaStats } from './arena.js?v=46';
 
-const SUPABASE_URL = ['https://', 'uueprxedojukcjtsxdew', '.supabase.co'].join('');
+const SUPABASE_URL = "https://l2-api.napdf213.workers.dev";
 const SUPABASE_KEY = 'sb_publishable_VH9P-EES5ZHTrYQe_3WXUg_VCVYzQyj';
 const SESSION_KEY = 'l2_sb_session_v1';
 

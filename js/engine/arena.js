@@ -1,7 +1,7 @@
-import { ITEMS } from '../config/items.js?v=43';
-import { calculateHeroStats, computeDamage } from '../config/stats.js?v=43';
-import { SKILLS, getSkillPower } from '../config/skills.js?v=43';
-import { applyDeathPenalty, grantExpForHero, saveRootToActiveHero } from './state.js?v=43';
+import { ITEMS } from '../config/items.js?v=44';
+import { calculateHeroStats, computeDamage } from '../config/stats.js?v=44';
+import { SKILLS, getSkillPower } from '../config/skills.js?v=44';
+import { applyDeathPenalty, grantExpForHero, saveRootToActiveHero } from './state.js?v=44';
 
 export const ARENA_COMBAT_CLASSES = ['fighter', 'mystic'];
 

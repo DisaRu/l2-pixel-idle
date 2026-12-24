@@ -1,4 +1,4 @@
-import { getSquadArenaPower, getHeroArenaStats } from './arena.js?v=43';
+import { getSquadArenaPower, getHeroArenaStats } from './arena.js?v=44';
 
 const SUPABASE_URL = ['https://', 'uueprxedojukcjtsxdew', '.supabase.co'].join('');
 const SUPABASE_KEY = 'sb_publishable_VH9P-EES5ZHTrYQe_3WXUg_VCVYzQyj';
@@ -26,12 +26,23 @@ function saveSession(newSess) {
   } catch (_) {}
 }
 
+
+function loginToEmail(login) {
+  const clean = String(login || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+  if (clean.length < 3) throw new Error("Логин от 3 латинских символов или цифр");
+  return `${clean}@l2idle.local`;
+}
+function emailToLogin(email) {
+  if (!email) return null;
+  return String(email).replace(/@l2idle\.local$/i, "");
+}
+
 function updateStatusFromSession() {
   const user = session?.user;
   if (user && session?.access_token) {
     cloudStatus.online = true;
     cloudStatus.mode = user.is_anonymous ? 'guest' : 'account';
-    cloudStatus.email = user.email || null;
+    cloudStatus.email = emailToLogin(user.email);
     cloudStatus.error = null;
   } else {
     cloudStatus.online = false;
@@ -258,7 +269,8 @@ export async function pushCloudSave(state, force = false) {
   }
 }
 
-export async function linkEmailAccount(email, password) {
+export async function linkEmailAccount(login, password) {
+  const email = loginToEmail(login);
   if (!session?.access_token) await initCloudAuth();
   const updatedUser = await authRequest('/auth/v1/user', {
     method: 'PUT',
@@ -272,7 +284,8 @@ export async function linkEmailAccount(email, password) {
   return updatedUser;
 }
 
-export async function loginEmailAccount(email, password) {
+export async function loginEmailAccount(login, password) {
+  const email = loginToEmail(login);
   const data = await sbFetch('/auth/v1/token?grant_type=password', {
     method: 'POST',
     body: JSON.stringify({ email, password })

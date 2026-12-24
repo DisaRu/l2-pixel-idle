@@ -1,8 +1,8 @@
-import { ITEMS } from '../config/items.js?v=43';
-import { SKILLS, getSkillPower } from '../config/skills.js?v=43';
-import { ZONES } from '../config/zones.js?v=43';
-import { calculateHeroStats, computeDamage } from '../config/stats.js?v=43';
-import { pushLog, getItemCount, removeItem, addItem, grantExp, getPetStats, applyDeathPenalty } from './state.js?v=43';
+import { ITEMS } from '../config/items.js?v=44';
+import { SKILLS, getSkillPower } from '../config/skills.js?v=44';
+import { ZONES } from '../config/zones.js?v=44';
+import { calculateHeroStats, computeDamage } from '../config/stats.js?v=44';
+import { pushLog, getItemCount, removeItem, addItem, grantExp, getPetStats, applyDeathPenalty } from './state.js?v=44';
 
 export function getMobLevelRelation(heroLvl, mobLvl) {
   const diff = mobLvl - heroLvl;

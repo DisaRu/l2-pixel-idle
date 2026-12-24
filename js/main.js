@@ -1,17 +1,17 @@
-import { initCloudAuth, pullCloudSave, pushCloudSave, linkEmailAccount, loginEmailAccount, fetchCloudOpponents } from "./engine/cloud.js?v=43";
-import { PvpArenaEngine, isArenaEligibleHero } from './engine/arena.js?v=43';
-import { initAssets, getSprite, getIconSrc } from './assets.js?v=43';
-import { ITEMS } from './config/items.js?v=43';
-import { BASE_CLASSES, expForNextLevel, calculateHeroStats } from './config/stats.js?v=43';
-import { SKILLS } from './config/skills.js?v=43';
-import { ZONES } from './config/zones.js?v=43';
+import { initCloudAuth, pullCloudSave, pushCloudSave, linkEmailAccount, loginEmailAccount, fetchCloudOpponents } from "./engine/cloud.js?v=44";
+import { PvpArenaEngine, isArenaEligibleHero } from './engine/arena.js?v=44';
+import { initAssets, getSprite, getIconSrc } from './assets.js?v=44';
+import { ITEMS } from './config/items.js?v=44';
+import { BASE_CLASSES, expForNextLevel, calculateHeroStats } from './config/stats.js?v=44';
+import { SKILLS } from './config/skills.js?v=44';
+import { ZONES } from './config/zones.js?v=44';
 import {
   createInitialState, loadState, saveState, getItemCount,
   simulateOfflineProgress, switchActiveHero, ensureHeroesRoster, saveRootToActiveHero,
   getHireCost, hireHero, tickBackgroundHeroes, getClassCount
-} from './engine/state.js?v=43';
-import { CombatEngine } from './engine/combat.js?v=43';
-import { renderTab } from './ui/tabs.js?v=43';
+} from './engine/state.js?v=44';
+import { CombatEngine } from './engine/combat.js?v=44';
+import { renderTab } from './ui/tabs.js?v=44';
 
 let state = null;
 let assets = null;
@@ -202,16 +202,16 @@ function refreshTab() {
       refreshTab();
     },
     onCloudLink: () => {
-      showModal("Привязка Email + Пароль", `
-        <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;">Привяжи почту, чтобы сохранить текущий прогресс и заходить с любого устройства.</div>
-        <input id="inp-cloud-email" type="email" placeholder="Email" style="width:100%;padding:6px;margin-bottom:6px;background:#0a0e17;border:1px solid var(--border-dim);border-radius:6px;color:#fff;">
+      showModal("Привязка Логина и Пароля", `
+        <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;">Придумай логин (латиница/цифры, от 3 символов) и пароль, чтобы сохранить прогресс и заходить с любого устройства.</div>
+        <input id="inp-cloud-email" type="text" placeholder="Логин (например, Kain)" style="width:100%;padding:6px;margin-bottom:6px;background:#0a0e17;border:1px solid var(--border-dim);border-radius:6px;color:#fff;">
         <input id="inp-cloud-pass" type="password" placeholder="Пароль (минимум 6 символов)" style="width:100%;padding:6px;margin-bottom:8px;background:#0a0e17;border:1px solid var(--border-dim);border-radius:6px;color:#fff;">
         <button id="btn-do-link" class="l2-btn primary-btn" style="width:100%;">Привязать аккаунт</button>
       `, "Отмена");
       document.getElementById("btn-do-link")?.addEventListener("click", async () => {
         const email = document.getElementById("inp-cloud-email")?.value?.trim();
         const pass = document.getElementById("inp-cloud-pass")?.value;
-        if (!email || !pass || pass.length < 6) { showToast("Введи корректный Email и пароль от 6 символов"); return; }
+        if (!email || !pass || pass.length < 6) { showToast("Введи логин (от 3 символов) и пароль (от 6 символов)"); return; }
         try {
           await linkEmailAccount(email, pass);
           await pushCloudSave(state, true);
@@ -225,15 +225,15 @@ function refreshTab() {
     },
     onCloudLogin: () => {
       showModal("Вход в аккаунт", `
-        <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;">Войди в привязанный аккаунт, чтобы загрузить прогресс из облака.</div>
-        <input id="inp-login-email" type="email" placeholder="Email" style="width:100%;padding:6px;margin-bottom:6px;background:#0a0e17;border:1px solid var(--border-dim);border-radius:6px;color:#fff;">
+        <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;">Введи свой логин и пароль, чтобы загрузить прогресс из облака.</div>
+        <input id="inp-login-email" type="text" placeholder="Логин" style="width:100%;padding:6px;margin-bottom:6px;background:#0a0e17;border:1px solid var(--border-dim);border-radius:6px;color:#fff;">
         <input id="inp-login-pass" type="password" placeholder="Пароль" style="width:100%;padding:6px;margin-bottom:8px;background:#0a0e17;border:1px solid var(--border-dim);border-radius:6px;color:#fff;">
         <button id="btn-do-login" class="l2-btn primary-btn" style="width:100%;">Войти и загрузить сейв</button>
       `, "Отмена");
       document.getElementById("btn-do-login")?.addEventListener("click", async () => {
         const email = document.getElementById("inp-login-email")?.value?.trim();
         const pass = document.getElementById("inp-login-pass")?.value;
-        if (!email || !pass) { showToast("Введи Email и пароль"); return; }
+        if (!email || !pass) { showToast("Введи логин и пароль"); return; }
         try {
           const cloudSave = await loginEmailAccount(email, pass);
           document.getElementById("modal")?.classList.add("hidden");

@@ -1,16 +1,16 @@
-import { getCloudStatus, fetchArenaLeaderboard } from "../engine/cloud.js?v=43";
+import { getCloudStatus, fetchArenaLeaderboard } from "../engine/cloud.js?v=44";
 let cachedLadder = [];
 let ladderFetchedAt = 0;
-import { isArenaEligibleHero, getHeroArenaStats, calcHeroCombatPower, getSquadArenaPower } from '../engine/arena.js?v=43';
-import { ITEMS } from '../config/items.js?v=43';
-import { BASE_CLASSES, calculateHeroStats, getEnchantBonus, STAT_TRAIN_DEFS, getStatTrainBundle } from '../config/stats.js?v=43';
-import { SKILLS, getSkillUpgradeCost, getSkillPower, getSkillEnchantInfo } from '../config/skills.js?v=43';
-import { RECIPES } from '../config/recipes.js?v=43';
-import { ZONES } from '../config/zones.js?v=43';
+import { isArenaEligibleHero, getHeroArenaStats, calcHeroCombatPower, getSquadArenaPower } from '../engine/arena.js?v=44';
+import { ITEMS } from '../config/items.js?v=44';
+import { BASE_CLASSES, calculateHeroStats, getEnchantBonus, STAT_TRAIN_DEFS, getStatTrainBundle } from '../config/stats.js?v=44';
+import { SKILLS, getSkillUpgradeCost, getSkillPower, getSkillEnchantInfo } from '../config/skills.js?v=44';
+import { RECIPES } from '../config/recipes.js?v=44';
+import { ZONES } from '../config/zones.js?v=44';
 import {
   getItemCount, addItem, removeItem, getPetStats,
   findItemWearer, saveRootToActiveHero, getActiveHero
-} from '../engine/state.js?v=43';
+} from '../engine/state.js?v=44';
 
 let activeLogSub = 'damage';
 let equipSlotPicker = null;
@@ -447,7 +447,7 @@ export function renderTab(tabId, container, state, assets, callbacks) {
         <button id="btn-cloud-save" class="l2-btn" style="padding:3px 8px;font-size:10px;">Сохранить</button>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        ${cloud.mode !== "account" ? `<button id="btn-cloud-link" class="l2-btn primary-btn" style="flex:1;padding:5px 8px;font-size:11px;">Привязать Email + Пароль</button>` : ""}
+        ${cloud.mode !== "account" ? `<button id="btn-cloud-link" class="l2-btn primary-btn" style="flex:1;padding:5px 8px;font-size:11px;">Привязать Логин + Пароль</button>` : ""}
         <button id="btn-cloud-login" class="l2-btn" style="flex:1;padding:5px 8px;font-size:11px;">Войти в другой аккаунт</button>
       </div>
     `;

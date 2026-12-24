@@ -1,17 +1,17 @@
-import { initCloudAuth, pullCloudSave, pushCloudSave, linkEmailAccount, loginEmailAccount, fetchCloudOpponents } from "./engine/cloud.js?v=44";
-import { PvpArenaEngine, isArenaEligibleHero } from './engine/arena.js?v=44';
-import { initAssets, getSprite, getIconSrc } from './assets.js?v=44';
-import { ITEMS } from './config/items.js?v=44';
-import { BASE_CLASSES, expForNextLevel, calculateHeroStats } from './config/stats.js?v=44';
-import { SKILLS } from './config/skills.js?v=44';
-import { ZONES } from './config/zones.js?v=44';
+import { restoreCloudSession, registerAccount, loginAccount, logoutAccount, pullCloudSave, pushCloudSave, fetchCloudOpponents } from "./engine/cloud.js?v=45";
+import { PvpArenaEngine, isArenaEligibleHero } from './engine/arena.js?v=45';
+import { initAssets, getSprite, getIconSrc } from './assets.js?v=45';
+import { ITEMS } from './config/items.js?v=45';
+import { BASE_CLASSES, expForNextLevel, calculateHeroStats } from './config/stats.js?v=45';
+import { SKILLS } from './config/skills.js?v=45';
+import { ZONES } from './config/zones.js?v=45';
 import {
   createInitialState, loadState, saveState, getItemCount,
   simulateOfflineProgress, switchActiveHero, ensureHeroesRoster, saveRootToActiveHero,
   getHireCost, hireHero, tickBackgroundHeroes, getClassCount
-} from './engine/state.js?v=44';
-import { CombatEngine } from './engine/combat.js?v=44';
-import { renderTab } from './ui/tabs.js?v=44';
+} from './engine/state.js?v=45';
+import { CombatEngine } from './engine/combat.js?v=45';
+import { renderTab } from './ui/tabs.js?v=45';
 
 let state = null;
 let assets = null;
@@ -51,6 +51,52 @@ function showModal(title, htmlBody, btnText = 'Ок', onClose = null) {
     modal.classList.add('hidden');
     if (onClose) onClose();
   };
+}
+
+
+function showAuthScreen(onAuthenticated) {
+  const modal = document.getElementById("modal");
+  const closeBtn = document.getElementById("modal-close");
+  document.getElementById("modal-title").textContent = "L2 Pixel Idle — Вход";
+  document.getElementById("modal-body").innerHTML = `
+    <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;line-height:1.35;">
+      Войди в аккаунт или создай новый, чтобы прогресс и офлайн-фарм сохранялись в облаке на любом устройстве.
+    </div>
+    <input id="inp-auth-login" type="text" placeholder="Логин (латиница/цифры, от 3 симв.)" maxlength="20" autocomplete="username" style="width:100%;padding:7px;margin-bottom:6px;background:#0a0e17;border:1px solid var(--border-dim);border-radius:6px;color:#fff;">
+    <input id="inp-auth-pass" type="password" placeholder="Пароль (минимум 6 символов)" autocomplete="current-password" style="width:100%;padding:7px;margin-bottom:8px;background:#0a0e17;border:1px solid var(--border-dim);border-radius:6px;color:#fff;">
+    <div id="auth-err" style="font-size:11px;color:#f87171;min-height:16px;margin-bottom:6px;"></div>
+    <div style="display:flex;gap:6px;">
+      <button id="btn-auth-login" class="l2-btn primary-btn" style="flex:1;padding:7px;">Войти</button>
+      <button id="btn-auth-reg" class="l2-btn" style="flex:1;padding:7px;border-color:#38bdf8;color:#bae6fd;">Создать аккаунт</button>
+    </div>
+  `;
+  closeBtn.classList.add("hidden");
+  modal.classList.remove("hidden");
+
+  const runAuth = async (isRegister) => {
+    const login = document.getElementById("inp-auth-login")?.value?.trim();
+    const pass = document.getElementById("inp-auth-pass")?.value;
+    const errBox = document.getElementById("auth-err");
+    const btnL = document.getElementById("btn-auth-login");
+    const btnR = document.getElementById("btn-auth-reg");
+    if (errBox) errBox.textContent = "";
+    if (btnL) btnL.disabled = true;
+    if (btnR) btnR.disabled = true;
+    try {
+      const user = isRegister ? await registerAccount(login, pass) : await loginAccount(login, pass);
+      modal.classList.add("hidden");
+      closeBtn.classList.remove("hidden");
+      onAuthenticated(user, isRegister);
+    } catch (err) {
+      if (errBox) errBox.textContent = err?.message || "Ошибка авторизации";
+    } finally {
+      if (btnL) btnL.disabled = false;
+      if (btnR) btnR.disabled = false;
+    }
+  };
+
+  document.getElementById("btn-auth-login")?.addEventListener("click", () => runAuth(false));
+  document.getElementById("btn-auth-reg")?.addEventListener("click", () => runAuth(true));
 }
 
 function showClassSelect(onPicked) {
@@ -201,56 +247,14 @@ function refreshTab() {
       showToast(ok ? "Прогресс сохранён в облако!" : "Ошибка облачного сохранения");
       refreshTab();
     },
-    onCloudLink: () => {
-      showModal("Привязка Логина и Пароля", `
-        <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;">Придумай логин (латиница/цифры, от 3 символов) и пароль, чтобы сохранить прогресс и заходить с любого устройства.</div>
-        <input id="inp-cloud-email" type="text" placeholder="Логин (например, Kain)" style="width:100%;padding:6px;margin-bottom:6px;background:#0a0e17;border:1px solid var(--border-dim);border-radius:6px;color:#fff;">
-        <input id="inp-cloud-pass" type="password" placeholder="Пароль (минимум 6 символов)" style="width:100%;padding:6px;margin-bottom:8px;background:#0a0e17;border:1px solid var(--border-dim);border-radius:6px;color:#fff;">
-        <button id="btn-do-link" class="l2-btn primary-btn" style="width:100%;">Привязать аккаунт</button>
-      `, "Отмена");
-      document.getElementById("btn-do-link")?.addEventListener("click", async () => {
-        const email = document.getElementById("inp-cloud-email")?.value?.trim();
-        const pass = document.getElementById("inp-cloud-pass")?.value;
-        if (!email || !pass || pass.length < 6) { showToast("Введи логин (от 3 символов) и пароль (от 6 символов)"); return; }
-        try {
-          await linkEmailAccount(email, pass);
-          await pushCloudSave(state, true);
-          document.getElementById("modal")?.classList.add("hidden");
-          showToast("Аккаунт привязан и сохранён!");
-          refreshTab();
-        } catch (err) {
-          showToast("Ошибка: " + (err?.message || "не удалось привязать"));
-        }
-      });
-    },
-    onCloudLogin: () => {
-      showModal("Вход в аккаунт", `
-        <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;">Введи свой логин и пароль, чтобы загрузить прогресс из облака.</div>
-        <input id="inp-login-email" type="text" placeholder="Логин" style="width:100%;padding:6px;margin-bottom:6px;background:#0a0e17;border:1px solid var(--border-dim);border-radius:6px;color:#fff;">
-        <input id="inp-login-pass" type="password" placeholder="Пароль" style="width:100%;padding:6px;margin-bottom:8px;background:#0a0e17;border:1px solid var(--border-dim);border-radius:6px;color:#fff;">
-        <button id="btn-do-login" class="l2-btn primary-btn" style="width:100%;">Войти и загрузить сейв</button>
-      `, "Отмена");
-      document.getElementById("btn-do-login")?.addEventListener("click", async () => {
-        const email = document.getElementById("inp-login-email")?.value?.trim();
-        const pass = document.getElementById("inp-login-pass")?.value;
-        if (!email || !pass) { showToast("Введи логин и пароль"); return; }
-        try {
-          const cloudSave = await loginEmailAccount(email, pass);
-          document.getElementById("modal")?.classList.add("hidden");
-          if (cloudSave && cloudSave.initialized) {
-            const normalized = ensureHeroesRoster(cloudSave);
-            saveState(normalized);
-            startGame(normalized);
-            showToast("Прогресс загружен из облака!");
-          } else {
-            await pushCloudSave(state, true);
-            showToast("Вход выполнен! Текущий прогресс записан в облако.");
-            refreshTab();
-          }
-        } catch (err) {
-          showToast("Ошибка входа: " + (err?.message || "неверные данные"));
-        }
-      });
+    onCloudLogout: async () => {
+      if (state) {
+        saveState(state);
+        await pushCloudSave(state, true);
+      }
+      logoutAccount();
+      localStorage.removeItem("l2_pixel_idle_v3");
+      location.reload();
     },
 
     onEnterPvp: () => {
@@ -652,22 +656,29 @@ async function init() {
     };
   });
   window.addEventListener('beforeunload', () => { if (state) saveState(state); });
-  initCloudAuth().then(async () => {
+  const enterAccountFlow = async () => {
     const cloudSave = await pullCloudSave();
-    const localSave = loadState();
-    if (cloudSave && cloudSave.initialized && (!localSave || (cloudSave.lastTick || 0) > (localSave.lastTick || 0) + 5000)) {
+    if (cloudSave && cloudSave.initialized) {
       const normalized = ensureHeroesRoster(cloudSave);
       saveState(normalized);
       startGame(normalized);
-      showToast("Сейв синхронизирован из облака");
-    } else if (state) {
-      pushCloudSave(state, true);
-      refreshTab();
+      return;
+    }
+    showClassSelect(async (classId, name) => {
+      const f = createInitialState(classId, name);
+      saveState(f);
+      await pushCloudSave(f, true);
+      startGame(f);
+    });
+  };
+
+  restoreCloudSession().then((user) => {
+    if (user) {
+      enterAccountFlow();
+    } else {
+      showAuthScreen(() => enterAccountFlow());
     }
   });
-  const existing = loadState();
-  if (existing) startGame(existing);
-  else showClassSelect((classId, name) => { const f = createInitialState(classId, name); saveState(f); pushCloudSave(f, true); startGame(f); });
 }
 
 const boot = () => {

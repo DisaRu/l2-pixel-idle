@@ -1,4 +1,4 @@
-import { getSquadArenaPower, getHeroArenaStats } from './arena.js?v=44';
+import { getSquadArenaPower, getHeroArenaStats } from './arena.js?v=45';
 
 const SUPABASE_URL = ['https://', 'uueprxedojukcjtsxdew', '.supabase.co'].join('');
 const SUPABASE_KEY = 'sb_publishable_VH9P-EES5ZHTrYQe_3WXUg_VCVYzQyj';
@@ -7,7 +7,18 @@ const SESSION_KEY = 'l2_sb_session_v1';
 let session = null;
 let lastCloudSaveAt = 0;
 let syncInFlight = false;
-let cloudStatus = { online: false, mode: 'offline', email: null, lastSaved: null, error: null };
+let cloudStatus = { online: false, login: null, lastSaved: null, error: null };
+
+function loginToEmail(login) {
+  const clean = String(login || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  if (clean.length < 3) throw new Error('Логин: минимум 3 латинских буквы или цифры');
+  return `${clean}@l2idle.local`;
+}
+
+function emailToLogin(email) {
+  if (!email) return null;
+  return String(email).replace(/@l2idle\.local$/i, '');
+}
 
 function loadSession() {
   try {
@@ -26,28 +37,15 @@ function saveSession(newSess) {
   } catch (_) {}
 }
 
-
-function loginToEmail(login) {
-  const clean = String(login || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
-  if (clean.length < 3) throw new Error("Логин от 3 латинских символов или цифр");
-  return `${clean}@l2idle.local`;
-}
-function emailToLogin(email) {
-  if (!email) return null;
-  return String(email).replace(/@l2idle\.local$/i, "");
-}
-
 function updateStatusFromSession() {
   const user = session?.user;
   if (user && session?.access_token) {
     cloudStatus.online = true;
-    cloudStatus.mode = user.is_anonymous ? 'guest' : 'account';
-    cloudStatus.email = emailToLogin(user.email);
+    cloudStatus.login = emailToLogin(user.email) || user.id.slice(0, 8);
     cloudStatus.error = null;
   } else {
     cloudStatus.online = false;
-    cloudStatus.mode = 'offline';
-    cloudStatus.email = null;
+    cloudStatus.login = null;
   }
 }
 
@@ -154,45 +152,69 @@ export function buildDefenderSnapshot(state) {
     };
   });
   const maxLevel = (state.heroes || []).reduce((m, h) => Math.max(m, h.level || 1), state.level || 1);
+  const accountLogin = cloudStatus.login;
+  const heroName = (state.name && state.name !== 'Hero') ? state.name : (state.heroes?.[0]?.name || 'Hero');
   return {
-    nickname: (state.name && state.name !== 'Hero') ? state.name : (state.heroes?.[0]?.name || 'Hero'),
+    nickname: accountLogin ? `${accountLogin} (${heroName})` : heroName,
     combat_power: totalCp,
     max_level: maxLevel,
     squad
   };
 }
 
-export async function initCloudAuth() {
+export async function restoreCloudSession() {
+  loadSession();
+  if (!session?.access_token) return null;
   try {
-    loadSession();
-    if (session?.access_token) {
-      try {
-        const user = await authRequest('/auth/v1/user', { method: 'GET' });
-        if (user?.id) {
-          session.user = user;
-          saveSession(session);
-          updateStatusFromSession();
-          return user;
-        }
-      } catch (_) {
-        saveSession(null);
-      }
-    }
-    const anonData = await sbFetch('/auth/v1/signup', {
-      method: 'POST',
-      body: JSON.stringify({})
-    }, false);
-    if (anonData?.access_token && anonData?.user) {
-      saveSession(anonData);
+    const user = await authRequest('/auth/v1/user', { method: 'GET' });
+    if (user?.id) {
+      session.user = user;
+      saveSession(session);
       updateStatusFromSession();
-      return anonData.user;
+      return user;
     }
-    throw new Error('Гостевой вход не вернул сессию');
-  } catch (err) {
-    cloudStatus.online = false;
-    cloudStatus.error = err?.message || 'Ошибка подключения к Supabase';
-    return null;
+  } catch (_) {
+    saveSession(null);
+    updateStatusFromSession();
   }
+  return null;
+}
+
+export async function registerAccount(login, password) {
+  const email = loginToEmail(login);
+  if (!password || String(password).length < 6) {
+    throw new Error('Пароль: минимум 6 символов');
+  }
+  const data = await sbFetch('/auth/v1/signup', {
+    method: 'POST',
+    body: JSON.stringify({ email, password })
+  }, false);
+  if (!data?.access_token || !data?.user) {
+    throw new Error('Проверь, что в Supabase выключен Confirm Email');
+  }
+  saveSession(data);
+  updateStatusFromSession();
+  return data.user;
+}
+
+export async function loginAccount(login, password) {
+  const email = loginToEmail(login);
+  if (!password) throw new Error('Введи пароль');
+  const data = await sbFetch('/auth/v1/token?grant_type=password', {
+    method: 'POST',
+    body: JSON.stringify({ email, password })
+  }, false);
+  if (!data?.access_token || !data?.user) {
+    throw new Error('Неверный логин или пароль');
+  }
+  saveSession(data);
+  updateStatusFromSession();
+  return data.user;
+}
+
+export function logoutAccount() {
+  saveSession(null);
+  cloudStatus = { online: false, login: null, lastSaved: null, error: null };
 }
 
 export async function pullCloudSave() {
@@ -206,7 +228,10 @@ export async function pullCloudSave() {
     if (row?.save_data) {
       const s = row.save_data;
       s.pvpRating = row.arena_rating ?? s.pvpRating ?? 1000;
-      s._serverUpdatedAt = row.server_updated_at;
+      if (row.server_updated_at) {
+        const srvTs = Date.parse(row.server_updated_at);
+        if (!Number.isNaN(srvTs) && srvTs > 0) s.lastTick = srvTs;
+      }
       return s;
     }
     return null;
@@ -220,7 +245,7 @@ export async function pushCloudSave(state, force = false) {
   const uid = session?.user?.id;
   if (!uid || !state || !state.initialized) return false;
   const now = Date.now();
-  if (!force && (syncInFlight || now - lastCloudSaveAt < 12000)) return false;
+  if (!force && (syncInFlight || now - lastCloudSaveAt < 10000)) return false;
   syncInFlight = true;
   try {
     const cleanSave = sanitizeSavePayload(state);
@@ -267,33 +292,6 @@ export async function pushCloudSave(state, force = false) {
   } finally {
     syncInFlight = false;
   }
-}
-
-export async function linkEmailAccount(login, password) {
-  const email = loginToEmail(login);
-  if (!session?.access_token) await initCloudAuth();
-  const updatedUser = await authRequest('/auth/v1/user', {
-    method: 'PUT',
-    body: JSON.stringify({ email, password })
-  });
-  if (updatedUser?.id) {
-    session.user = updatedUser;
-    saveSession(session);
-    updateStatusFromSession();
-  }
-  return updatedUser;
-}
-
-export async function loginEmailAccount(login, password) {
-  const email = loginToEmail(login);
-  const data = await sbFetch('/auth/v1/token?grant_type=password', {
-    method: 'POST',
-    body: JSON.stringify({ email, password })
-  }, false);
-  if (!data?.access_token) throw new Error('Неверный email или пароль');
-  saveSession(data);
-  updateStatusFromSession();
-  return await pullCloudSave();
 }
 
 export async function fetchCloudOpponents(targetCp, limit = 8) {

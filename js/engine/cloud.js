@@ -1,22 +1,97 @@
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { getSquadArenaPower, getHeroArenaStats, isArenaEligibleHero } from './arena.js?v=42';
+import { getSquadArenaPower, getHeroArenaStats } from './arena.js?v=43';
 
-const SUPABASE_URL = "https://uueprxedojukcjtsxdew.supabase.co";
+const SUPABASE_URL = ['https://', 'uueprxedojukcjtsxdew', '.supabase.co'].join('');
 const SUPABASE_KEY = 'sb_publishable_VH9P-EES5ZHTrYQe_3WXUg_VCVYzQyj';
+const SESSION_KEY = 'l2_sb_session_v1';
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
-
-let currentUser = null;
-let cloudSyncTimer = 0;
+let session = null;
 let lastCloudSaveAt = 0;
 let syncInFlight = false;
 let cloudStatus = { online: false, mode: 'offline', email: null, lastSaved: null, error: null };
 
-export function getCloudStatus() {
-  return { ...cloudStatus, userId: currentUser?.id || null };
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    session = raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    session = null;
+  }
 }
 
-// Базовая серверная/клиентская санитизация перед отправкой в облако (защита от некорректных/взломанных значений)
+function saveSession(newSess) {
+  session = newSess;
+  try {
+    if (newSess) localStorage.setItem(SESSION_KEY, JSON.stringify(newSess));
+    else localStorage.removeItem(SESSION_KEY);
+  } catch (_) {}
+}
+
+function updateStatusFromSession() {
+  const user = session?.user;
+  if (user && session?.access_token) {
+    cloudStatus.online = true;
+    cloudStatus.mode = user.is_anonymous ? 'guest' : 'account';
+    cloudStatus.email = user.email || null;
+    cloudStatus.error = null;
+  } else {
+    cloudStatus.online = false;
+    cloudStatus.mode = 'offline';
+    cloudStatus.email = null;
+  }
+}
+
+async function sbFetch(path, options = {}, useUserToken = true) {
+  const headers = {
+    apikey: SUPABASE_KEY,
+    'Content-Type': 'application/json',
+    ...(options.headers || {})
+  };
+  const token = useUserToken && session?.access_token ? session.access_token : SUPABASE_KEY;
+  headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${SUPABASE_URL}${path}`, { ...options, headers });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch (_) {}
+  if (!res.ok) {
+    const msg = json?.msg || json?.message || json?.error_description || `HTTP ${res.status}`;
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+  return json;
+}
+
+async function refreshAccessToken() {
+  if (!session?.refresh_token) return false;
+  try {
+    const data = await sbFetch('/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST',
+      body: JSON.stringify({ refresh_token: session.refresh_token })
+    }, false);
+    if (data?.access_token) {
+      saveSession(data);
+      updateStatusFromSession();
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function authRequest(path, options = {}) {
+  try {
+    return await sbFetch(path, options, true);
+  } catch (err) {
+    if (err.status === 401 && await refreshAccessToken()) {
+      return await sbFetch(path, options, true);
+    }
+    throw err;
+  }
+}
+
+export function getCloudStatus() {
+  return { ...cloudStatus, userId: session?.user?.id || null };
+}
+
 export function sanitizeSavePayload(state) {
   const safe = JSON.parse(JSON.stringify(state));
   safe.adena = Math.max(0, Math.min(999_999_999_999, Math.floor(Number(safe.adena) || 0)));
@@ -78,42 +153,49 @@ export function buildDefenderSnapshot(state) {
 
 export async function initCloudAuth() {
   try {
-    const { data: sessData } = await supabase.auth.getSession();
-    let user = sessData?.session?.user || null;
-    if (!user) {
-      const { data: anonData, error: anonErr } = await supabase.auth.signInAnonymously();
-      if (anonErr) throw anonErr;
-      user = anonData?.user || null;
+    loadSession();
+    if (session?.access_token) {
+      try {
+        const user = await authRequest('/auth/v1/user', { method: 'GET' });
+        if (user?.id) {
+          session.user = user;
+          saveSession(session);
+          updateStatusFromSession();
+          return user;
+        }
+      } catch (_) {
+        saveSession(null);
+      }
     }
-    currentUser = user;
-    cloudStatus = {
-      online: Boolean(user),
-      mode: user?.is_anonymous ? 'guest' : (user ? 'account' : 'offline'),
-      email: user?.email || null,
-      lastSaved: cloudStatus.lastSaved,
-      error: null
-    };
-    return currentUser;
+    const anonData = await sbFetch('/auth/v1/signup', {
+      method: 'POST',
+      body: JSON.stringify({})
+    }, false);
+    if (anonData?.access_token && anonData?.user) {
+      saveSession(anonData);
+      updateStatusFromSession();
+      return anonData.user;
+    }
+    throw new Error('Гостевой вход не вернул сессию');
   } catch (err) {
     cloudStatus.online = false;
-    cloudStatus.error = err?.message || 'Ошибка подключения к облаку';
+    cloudStatus.error = err?.message || 'Ошибка подключения к Supabase';
     return null;
   }
 }
 
 export async function pullCloudSave() {
-  if (!currentUser) return null;
+  const uid = session?.user?.id;
+  if (!uid) return null;
   try {
-    const { data, error } = await supabase
-      .from('player_saves')
-      .select('save_data, arena_rating, server_updated_at')
-      .eq('user_id', currentUser.id)
-      .maybeSingle();
-    if (error) throw error;
-    if (data?.save_data) {
-      const s = data.save_data;
-      s.pvpRating = data.arena_rating ?? s.pvpRating ?? 1000;
-      s._serverUpdatedAt = data.server_updated_at;
+    const rows = await authRequest(`/rest/v1/player_saves?user_id=eq.${uid}&select=save_data,arena_rating,server_updated_at`, {
+      method: 'GET'
+    });
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (row?.save_data) {
+      const s = row.save_data;
+      s.pvpRating = row.arena_rating ?? s.pvpRating ?? 1000;
+      s._serverUpdatedAt = row.server_updated_at;
       return s;
     }
     return null;
@@ -124,7 +206,8 @@ export async function pullCloudSave() {
 }
 
 export async function pushCloudSave(state, force = false) {
-  if (!currentUser || !state || !state.initialized) return false;
+  const uid = session?.user?.id;
+  if (!uid || !state || !state.initialized) return false;
   const now = Date.now();
   if (!force && (syncInFlight || now - lastCloudSaveAt < 12000)) return false;
   syncInFlight = true;
@@ -133,26 +216,33 @@ export async function pushCloudSave(state, force = false) {
     const snap = buildDefenderSnapshot(cleanSave);
     const arenaRating = Math.max(0, Math.floor(Number(cleanSave.pvpRating) || 1000));
 
-    const { error: saveErr } = await supabase.from('player_saves').upsert({
-      user_id: currentUser.id,
-      nickname: snap.nickname,
-      combat_power: snap.combat_power,
-      max_level: snap.max_level,
-      arena_rating: arenaRating,
-      save_data: cleanSave,
-      server_updated_at: new Date().toISOString()
-    }, { onConflict: 'user_id' });
-    if (saveErr) throw saveErr;
-
-    if (snap.squad.length > 0) {
-      await supabase.from('arena_defenders').upsert({
-        user_id: currentUser.id,
+    await authRequest('/rest/v1/player_saves?on_conflict=user_id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({
+        user_id: uid,
         nickname: snap.nickname,
         combat_power: snap.combat_power,
+        max_level: snap.max_level,
         arena_rating: arenaRating,
-        squad_snapshot: snap.squad,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id' });
+        save_data: cleanSave,
+        server_updated_at: new Date().toISOString()
+      })
+    });
+
+    if (snap.squad.length > 0) {
+      await authRequest('/rest/v1/arena_defenders?on_conflict=user_id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({
+          user_id: uid,
+          nickname: snap.nickname,
+          combat_power: snap.combat_power,
+          arena_rating: arenaRating,
+          squad_snapshot: snap.squad,
+          updated_at: new Date().toISOString()
+        })
+      });
     }
 
     lastCloudSaveAt = now;
@@ -168,45 +258,42 @@ export async function pushCloudSave(state, force = false) {
   }
 }
 
-// Привязка Email + Пароль к текущему гостевому аккаунту (без потери прогресса!)
 export async function linkEmailAccount(email, password) {
-  if (!currentUser) await initCloudAuth();
-  const { data, error } = await supabase.auth.updateUser({ email, password });
-  if (error) throw error;
-  currentUser = data.user;
-  cloudStatus.mode = 'account';
-  cloudStatus.email = currentUser?.email || email;
-  cloudStatus.error = null;
-  return currentUser;
+  if (!session?.access_token) await initCloudAuth();
+  const updatedUser = await authRequest('/auth/v1/user', {
+    method: 'PUT',
+    body: JSON.stringify({ email, password })
+  });
+  if (updatedUser?.id) {
+    session.user = updatedUser;
+    saveSession(session);
+    updateStatusFromSession();
+  }
+  return updatedUser;
 }
 
-// Вход в существующий аккаунт (для переноса прогресса на другое устройство)
 export async function loginEmailAccount(email, password) {
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw error;
-  currentUser = data.user;
-  cloudStatus.online = true;
-  cloudStatus.mode = 'account';
-  cloudStatus.email = currentUser?.email || email;
-  cloudStatus.error = null;
+  const data = await sbFetch('/auth/v1/token?grant_type=password', {
+    method: 'POST',
+    body: JSON.stringify({ email, password })
+  }, false);
+  if (!data?.access_token) throw new Error('Неверный email или пароль');
+  saveSession(data);
+  updateStatusFromSession();
   return await pullCloudSave();
 }
 
-// Поиск реальных отрядов других игроков из Supabase для ПвП Арены
 export async function fetchCloudOpponents(targetCp, limit = 8) {
-  if (!currentUser) return [];
+  const uid = session?.user?.id;
+  if (!uid) return [];
   try {
     const minCp = Math.floor(targetCp * 0.75);
     const maxCp = Math.ceil(targetCp * 1.3);
-    const { data, error } = await supabase
-      .from('arena_defenders')
-      .select('user_id, nickname, combat_power, arena_rating, squad_snapshot')
-      .neq('user_id', currentUser.id)
-      .gte('combat_power', minCp)
-      .lte('combat_power', maxCp)
-      .limit(limit);
-    if (error) throw error;
-    return data || [];
+    const rows = await authRequest(
+      `/rest/v1/arena_defenders?user_id=neq.${uid}&combat_power=gte.${minCp}&combat_power=lte.${maxCp}&select=user_id,nickname,combat_power,arena_rating,squad_snapshot&limit=${limit}`,
+      { method: 'GET' }
+    );
+    return Array.isArray(rows) ? rows : [];
   } catch (_) {
     return [];
   }
@@ -214,13 +301,12 @@ export async function fetchCloudOpponents(targetCp, limit = 8) {
 
 export async function fetchArenaLeaderboard(limit = 10) {
   try {
-    const { data, error } = await supabase
-      .from("arena_defenders")
-      .select("nickname, combat_power, arena_rating")
-      .order("arena_rating", { ascending: false })
-      .limit(limit);
-    if (error) throw error;
-    return data || [];
+    const rows = await sbFetch(
+      `/rest/v1/arena_defenders?select=nickname,combat_power,arena_rating&order=arena_rating.desc&limit=${limit}`,
+      { method: 'GET' },
+      true
+    );
+    return Array.isArray(rows) ? rows : [];
   } catch (_) {
     return [];
   }

@@ -1,16 +1,16 @@
-import { getCloudStatus, fetchArenaLeaderboard } from "../engine/cloud.js?v=42";
+import { getCloudStatus, fetchArenaLeaderboard } from "../engine/cloud.js?v=43";
 let cachedLadder = [];
 let ladderFetchedAt = 0;
-import { isArenaEligibleHero, getHeroArenaStats, calcHeroCombatPower, getSquadArenaPower } from '../engine/arena.js?v=42';
-import { ITEMS } from '../config/items.js?v=42';
-import { BASE_CLASSES, calculateHeroStats, getEnchantBonus, STAT_TRAIN_DEFS, getStatTrainBundle } from '../config/stats.js?v=42';
-import { SKILLS, getSkillUpgradeCost, getSkillPower, getSkillEnchantInfo } from '../config/skills.js?v=42';
-import { RECIPES } from '../config/recipes.js?v=42';
-import { ZONES } from '../config/zones.js?v=42';
+import { isArenaEligibleHero, getHeroArenaStats, calcHeroCombatPower, getSquadArenaPower } from '../engine/arena.js?v=43';
+import { ITEMS } from '../config/items.js?v=43';
+import { BASE_CLASSES, calculateHeroStats, getEnchantBonus, STAT_TRAIN_DEFS, getStatTrainBundle } from '../config/stats.js?v=43';
+import { SKILLS, getSkillUpgradeCost, getSkillPower, getSkillEnchantInfo } from '../config/skills.js?v=43';
+import { RECIPES } from '../config/recipes.js?v=43';
+import { ZONES } from '../config/zones.js?v=43';
 import {
   getItemCount, addItem, removeItem, getPetStats,
   findItemWearer, saveRootToActiveHero, getActiveHero
-} from '../engine/state.js?v=42';
+} from '../engine/state.js?v=43';
 
 let activeLogSub = 'damage';
 let equipSlotPicker = null;

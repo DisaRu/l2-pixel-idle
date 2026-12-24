@@ -1,16 +1,16 @@
-import { getCloudStatus, fetchArenaLeaderboard } from "../engine/cloud.js?v=41";
+import { getCloudStatus, fetchArenaLeaderboard } from "../engine/cloud.js?v=42";
 let cachedLadder = [];
 let ladderFetchedAt = 0;
-import { isArenaEligibleHero, getHeroArenaStats, calcHeroCombatPower, getSquadArenaPower } from '../engine/arena.js?v=41';
-import { ITEMS } from '../config/items.js?v=41';
-import { BASE_CLASSES, calculateHeroStats, getEnchantBonus, STAT_TRAIN_DEFS, getStatTrainBundle } from '../config/stats.js?v=41';
-import { SKILLS, getSkillUpgradeCost, getSkillPower, getSkillEnchantInfo } from '../config/skills.js?v=41';
-import { RECIPES } from '../config/recipes.js?v=41';
-import { ZONES } from '../config/zones.js?v=41';
+import { isArenaEligibleHero, getHeroArenaStats, calcHeroCombatPower, getSquadArenaPower } from '../engine/arena.js?v=42';
+import { ITEMS } from '../config/items.js?v=42';
+import { BASE_CLASSES, calculateHeroStats, getEnchantBonus, STAT_TRAIN_DEFS, getStatTrainBundle } from '../config/stats.js?v=42';
+import { SKILLS, getSkillUpgradeCost, getSkillPower, getSkillEnchantInfo } from '../config/skills.js?v=42';
+import { RECIPES } from '../config/recipes.js?v=42';
+import { ZONES } from '../config/zones.js?v=42';
 import {
   getItemCount, addItem, removeItem, getPetStats,
   findItemWearer, saveRootToActiveHero, getActiveHero
-} from '../engine/state.js?v=41';
+} from '../engine/state.js?v=42';
 
 let activeLogSub = 'damage';
 let equipSlotPicker = null;
@@ -246,7 +246,7 @@ export function renderTab(tabId, container, state, assets, callbacks) {
       const box = container.querySelector("#pvp-ladder-list");
       if (!box) return;
       if (!rows || !rows.length) {
-        box.innerHTML = "<div style="color:#64748b;">Пока нет записей — стань первым на Арене!</div>";
+        box.innerHTML = "<div style='color:#64748b;'>Пока нет записей — стань первым на Арене!</div>";
         return;
       }
       box.innerHTML = rows.map((r, idx) => {

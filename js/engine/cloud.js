@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { getSquadArenaPower, getHeroArenaStats, isArenaEligibleHero } from './arena.js?v=41';
+import { getSquadArenaPower, getHeroArenaStats, isArenaEligibleHero } from './arena.js?v=42';
 
 const SUPABASE_URL = "https://uueprxedojukcjtsxdew.supabase.co";
 const SUPABASE_KEY = 'sb_publishable_VH9P-EES5ZHTrYQe_3WXUg_VCVYzQyj';

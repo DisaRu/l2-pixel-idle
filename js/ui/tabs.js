@@ -1,13 +1,16 @@
-import { isArenaEligibleHero, getHeroArenaStats, calcHeroCombatPower, getSquadArenaPower } from '../engine/arena.js?v=40';
-import { ITEMS } from '../config/items.js?v=40';
-import { BASE_CLASSES, calculateHeroStats, getEnchantBonus, STAT_TRAIN_DEFS, getStatTrainBundle } from '../config/stats.js?v=40';
-import { SKILLS, getSkillUpgradeCost, getSkillPower, getSkillEnchantInfo } from '../config/skills.js?v=40';
-import { RECIPES } from '../config/recipes.js?v=40';
-import { ZONES } from '../config/zones.js?v=40';
+import { getCloudStatus, fetchArenaLeaderboard } from "../engine/cloud.js?v=41";
+let cachedLadder = [];
+let ladderFetchedAt = 0;
+import { isArenaEligibleHero, getHeroArenaStats, calcHeroCombatPower, getSquadArenaPower } from '../engine/arena.js?v=41';
+import { ITEMS } from '../config/items.js?v=41';
+import { BASE_CLASSES, calculateHeroStats, getEnchantBonus, STAT_TRAIN_DEFS, getStatTrainBundle } from '../config/stats.js?v=41';
+import { SKILLS, getSkillUpgradeCost, getSkillPower, getSkillEnchantInfo } from '../config/skills.js?v=41';
+import { RECIPES } from '../config/recipes.js?v=41';
+import { ZONES } from '../config/zones.js?v=41';
 import {
   getItemCount, addItem, removeItem, getPetStats,
   findItemWearer, saveRootToActiveHero, getActiveHero
-} from '../engine/state.js?v=40';
+} from '../engine/state.js?v=41';
 
 let activeLogSub = 'damage';
 let equipSlotPicker = null;
@@ -204,6 +207,14 @@ export function renderTab(tabId, container, state, assets, callbacks) {
           </div>
           <div style="font-size:9.5px;color:#94a3b8;line-height:1.3;">До 10 бойцов (Fighter/Mystic). Соски бесплатны. При поражении — штраф смерти (-100% EXP / -1 LVL) всем участникам!</div>
         </div>
+        <div style="background:#101624;padding:8px;border:1px solid var(--border-dim);border-radius:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <span style="font-size:10.5px;font-weight:700;color:var(--gold);">👑 Топ-10 ПвП Арены (Онлайн)</span>
+            <button id="btn-refresh-ladder" class="l2-btn" style="padding:2px 6px;font-size:9.5px;">↻</button>
+          </div>
+          <div id="pvp-ladder-list" style="display:flex;flex-direction:column;gap:2px;font-size:10px;color:var(--text-dim);">Загрузка рейтинга...</div>
+        </div>
+
         <div style="background:var(--panel-alt);padding:7px 9px;border:1px solid var(--border-gold);border-radius:8px;display:flex;justify-content:space-between;align-items:center;font-size:11px;">
           <div>
             <b style="color:#56d6c9;">Питомец (${state.name}) Lv.${pet.level}/${pStats.maxLevel || 10}</b>
@@ -228,6 +239,32 @@ export function renderTab(tabId, container, state, assets, callbacks) {
       saveRootToActiveHero(state);
       callbacks.onToast(`Питомец улучшен до Lv.${pet.level}!`);
       callbacks.onStateChange();
+    });
+
+    
+    const renderLadderRows = (rows) => {
+      const box = container.querySelector("#pvp-ladder-list");
+      if (!box) return;
+      if (!rows || !rows.length) {
+        box.innerHTML = "<div style="color:#64748b;">Пока нет записей — стань первым на Арене!</div>";
+        return;
+      }
+      box.innerHTML = rows.map((r, idx) => {
+        const medal = idx === 0 ? "🥇" : (idx === 1 ? "🥈" : (idx === 2 ? "🥉" : `#${idx + 1}`));
+        return `<div style="display:flex;justify-content:space-between;padding:2px 4px;background:rgba(255,255,255,0.03);border-radius:4px;">
+          <span><b>${medal}</b> ${r.nickname || "Hero"}</span>
+          <span><b style="color:#38bdf8;">${r.arena_rating || 1000}</b> pts · <span style="color:#fbbf24;">${(r.combat_power || 0).toLocaleString()} CP</span></span>
+        </div>`;
+      }).join("");
+    };
+    if (Date.now() - ladderFetchedAt < 30000 && cachedLadder.length) {
+      renderLadderRows(cachedLadder);
+    } else {
+      fetchArenaLeaderboard(10).then(rows => { cachedLadder = rows; ladderFetchedAt = Date.now(); renderLadderRows(rows); });
+    }
+    container.querySelector("#btn-refresh-ladder")?.addEventListener("click", () => {
+      ladderFetchedAt = 0;
+      fetchArenaLeaderboard(10).then(rows => { cachedLadder = rows; ladderFetchedAt = Date.now(); renderLadderRows(rows); });
     });
 
     container.querySelector('#btn-enter-pvp')?.addEventListener('click', () => { if (callbacks.onEnterPvp) callbacks.onEnterPvp(); });
@@ -394,6 +431,31 @@ export function renderTab(tabId, container, state, assets, callbacks) {
       callbacks.onToast(equippedAny ? 'Надета лучшая свободная экипировка!' : 'Нет свободных улучшений на складе');
       callbacks.onStateChange();
     });
+
+    const cloud = getCloudStatus();
+    const cloudCard = document.createElement("div");
+    cloudCard.style.cssText = "background:var(--panel-alt);border:1px solid var(--border-gold);border-radius:8px;padding:8px;margin-top:8px;";
+    const statusBadge = cloud.online
+      ? (cloud.mode === "account"
+          ? `<span style="color:#4ade80;font-weight:bold;">Аккаунт: ${cloud.email || "Привязан"}</span>`
+          : `<span style="color:#fbbf24;font-weight:bold;">Гость (Облако активно)</span>`)
+      : `<span style="color:#f87171;">Офлайн (${cloud.error || "нет сети"})</span>`;
+    const savedInfo = cloud.lastSaved ? ` · Синхр: ${cloud.lastSaved}` : "";
+    cloudCard.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px;">
+        <div>${statusBadge}<span style="color:var(--text-dim);">${savedInfo}</span></div>
+        <button id="btn-cloud-save" class="l2-btn" style="padding:3px 8px;font-size:10px;">Сохранить</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        ${cloud.mode !== "account" ? `<button id="btn-cloud-link" class="l2-btn primary-btn" style="flex:1;padding:5px 8px;font-size:11px;">Привязать Email + Пароль</button>` : ""}
+        <button id="btn-cloud-login" class="l2-btn" style="flex:1;padding:5px 8px;font-size:11px;">Войти в другой аккаунт</button>
+      </div>
+    `;
+    container.appendChild(cloudCard);
+    cloudCard.querySelector("#btn-cloud-save")?.addEventListener("click", () => callbacks.onCloudSave?.());
+    cloudCard.querySelector("#btn-cloud-link")?.addEventListener("click", () => callbacks.onCloudLink?.());
+    cloudCard.querySelector("#btn-cloud-login")?.addEventListener("click", () => callbacks.onCloudLogin?.());
+
     return;
   }
 

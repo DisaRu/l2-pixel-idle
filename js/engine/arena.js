@@ -1,7 +1,7 @@
-import { ITEMS } from '../config/items.js?v=40';
-import { calculateHeroStats, computeDamage } from '../config/stats.js?v=40';
-import { SKILLS, getSkillPower } from '../config/skills.js?v=40';
-import { applyDeathPenalty, grantExpForHero, saveRootToActiveHero } from './state.js?v=40';
+import { ITEMS } from '../config/items.js?v=41';
+import { calculateHeroStats, computeDamage } from '../config/stats.js?v=41';
+import { SKILLS, getSkillPower } from '../config/skills.js?v=41';
+import { applyDeathPenalty, grantExpForHero, saveRootToActiveHero } from './state.js?v=41';
 
 export const ARENA_COMBAT_CLASSES = ['fighter', 'mystic'];
 
@@ -120,6 +120,9 @@ export class PvpArenaEngine {
     this.vfxEffects = [];
     this.floaters = [];
     this.result = null;
+    this.opponentName = "Тренировочный отряд";
+    this.opponentRating = 1000;
+    this.isRealOpponent = false;
     this.initSetup();
   }
 
@@ -133,6 +136,57 @@ export class PvpArenaEngine {
   }
 
   syncUnitCoords() {}
+
+  applyCloudDefender(defender) {
+    if (!defender || !Array.isArray(defender.squad_snapshot) || !defender.squad_snapshot.length) return false;
+    if (this.phase !== "setup") return false;
+    const w = 360;
+    const h = this.canvas?.height && this._dpr ? Math.round(this.canvas.height / this._dpr) : 230;
+    const topY = 22;
+    const midY = Math.round((topY + (h - 12)) / 2);
+    const halfH = midY - topY;
+    this.enemyUnits = defender.squad_snapshot.slice(0, 10).map((u, i) => {
+      const isMage = u.classId === "mystic";
+      const st = u.stats || {};
+      const colIdx = i % 5;
+      const ex = Math.round(52 + colIdx * 64);
+      const ey = Math.round(topY + (isMage ? halfH * 0.32 : halfH * 0.72));
+      return {
+        uid: "cloud_enemy_" + i + "_" + Math.random().toString(36).slice(2, 6),
+        side: "enemy",
+        name: u.name || ("Боец #" + (i + 1)),
+        classId: u.classId || "fighter",
+        level: Math.max(1, Number(u.level) || 1),
+        x: ex,
+        y: ey,
+        hp: st.maxHp || 200, maxHp: st.maxHp || 200,
+        mp: st.maxMp || 100, maxMp: st.maxMp || 100,
+        pAtk: st.pAtk || 20,
+        mAtk: st.mAtk || 20,
+        pDef: st.pDef || 15,
+        mDef: st.mDef || 15,
+        atkSpd: st.atkSpd || (isMage ? 250 : 330),
+        castSpd: st.castSpd || (isMage ? 350 : 220),
+        critRate: st.critRate || 60,
+        critDmg: isMage ? 2.0 : 1.85,
+        weaponKind: isMage ? "magic" : "melee",
+        skills: u.skills || {},
+        cp: Number(u.cp) || 50,
+        atkCd: 0.7 + Math.random() * 0.6,
+        skillCd: 1.8 + Math.random() * 1.4,
+        stunTimer: 0,
+        anim: "idle",
+        animTimer: 0,
+        buffs: {},
+        lunge: 0
+      };
+    });
+    this.opponentName = defender.nickname || "Игрок";
+    this.opponentRating = defender.arena_rating || 1000;
+    this.isRealOpponent = true;
+    return true;
+  }
+
 
   getLogicalSize() {
     const dpr = this._dpr || 1;
@@ -459,7 +513,7 @@ export class PvpArenaEngine {
     ctx.fillStyle = '#111625'; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = 'rgba(10, 14, 24, 0.85)'; ctx.fillRect(0, 0, w, 18);
     ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#fbbf24';
-    ctx.fillText(this.phase === 'setup' ? `РАССТАНОВКА: ${Math.ceil(this.setupTimer)}с` : (this.phase === 'battle' ? 'ПвП АВТОБОЙ' : 'ФИНАЛ'), Math.round(w / 2), 13);
+    const oppTag = this.isRealOpponent ? `vs ${this.opponentName} [${this.opponentRating}]` : `vs ${this.opponentName}`; const topTitle = this.phase === 'setup' ? `РАССТАНОВКА ${Math.ceil(this.setupTimer)}с · ${oppTag}` : (this.phase === 'battle' ? `ПвП БОЙ · ${oppTag}` : `ФИНАЛ · ${oppTag}`); ctx.fillText(topTitle, Math.round(w / 2), 13);
 
     if (this.phase === 'setup') {
       const { midY } = this.getFieldBounds();

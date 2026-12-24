@@ -1,4 +1,4 @@
-import { getSquadArenaPower, getHeroArenaStats } from './arena.js?v=46';
+import { getSquadArenaPower, getHeroArenaStats } from './arena.js?v=47';
 
 const SUPABASE_URL = "https://l2-api.napdf213.workers.dev";
 const SUPABASE_KEY = 'sb_publishable_VH9P-EES5ZHTrYQe_3WXUg_VCVYzQyj';
@@ -52,22 +52,35 @@ function updateStatusFromSession() {
 async function sbFetch(path, options = {}, useUserToken = true) {
   const headers = {
     apikey: SUPABASE_KEY,
-    'Content-Type': 'application/json',
+    "Content-Type": "application/json",
     ...(options.headers || {})
   };
   const token = useUserToken && session?.access_token ? session.access_token : SUPABASE_KEY;
   headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`${SUPABASE_URL}${path}`, { ...options, headers });
-  const text = await res.text();
-  let json = null;
-  try { json = text ? JSON.parse(text) : null; } catch (_) {}
-  if (!res.ok) {
-    const msg = json?.msg || json?.message || json?.error_description || `HTTP ${res.status}`;
-    const err = new Error(msg);
-    err.status = res.status;
-    throw err;
+
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}${path}`, { ...options, headers });
+      const text = await res.text();
+      let json = null;
+      try { json = text ? JSON.parse(text) : null; } catch (_) {}
+      if (!res.ok) {
+        let msg = json?.msg || json?.message || json?.error_description || `HTTP ${res.status}`;
+        if (msg.includes("Invalid login credentials")) msg = "Неверный логин или пароль";
+        if (msg.includes("Email not confirmed")) msg = "В Supabase нужно выключить Confirm Email";
+        const err = new Error(msg);
+        err.status = res.status;
+        throw err;
+      }
+      return json;
+    } catch (err) {
+      lastErr = err;
+      if (err.status && err.status >= 400 && err.status < 500) throw err;
+      if (attempt < 2) await new Promise(r => setTimeout(r, 350 * (attempt + 1)));
+    }
   }
-  return json;
+  throw lastErr || new Error("Сетевой сбой, попробуй ещё раз");
 }
 
 async function refreshAccessToken() {

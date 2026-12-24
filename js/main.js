@@ -1,17 +1,17 @@
-import { restoreCloudSession, registerAccount, loginAccount, logoutAccount, pullCloudSave, pushCloudSave, fetchCloudOpponents } from "./engine/cloud.js?v=46";
-import { PvpArenaEngine, isArenaEligibleHero } from './engine/arena.js?v=46';
-import { initAssets, getSprite, getIconSrc } from './assets.js?v=46';
-import { ITEMS } from './config/items.js?v=46';
-import { BASE_CLASSES, expForNextLevel, calculateHeroStats } from './config/stats.js?v=46';
-import { SKILLS } from './config/skills.js?v=46';
-import { ZONES } from './config/zones.js?v=46';
+import { restoreCloudSession, registerAccount, loginAccount, logoutAccount, pullCloudSave, pushCloudSave, fetchCloudOpponents } from "./engine/cloud.js?v=47";
+import { PvpArenaEngine, isArenaEligibleHero } from './engine/arena.js?v=47';
+import { initAssets, getSprite, getIconSrc } from './assets.js?v=47';
+import { ITEMS } from './config/items.js?v=47';
+import { BASE_CLASSES, expForNextLevel, calculateHeroStats } from './config/stats.js?v=47';
+import { SKILLS } from './config/skills.js?v=47';
+import { ZONES } from './config/zones.js?v=47';
 import {
   createInitialState, loadState, saveState, getItemCount,
   simulateOfflineProgress, switchActiveHero, ensureHeroesRoster, saveRootToActiveHero,
   getHireCost, hireHero, tickBackgroundHeroes, getClassCount
-} from './engine/state.js?v=46';
-import { CombatEngine } from './engine/combat.js?v=46';
-import { renderTab } from './ui/tabs.js?v=46';
+} from './engine/state.js?v=47';
+import { CombatEngine } from './engine/combat.js?v=47';
+import { renderTab } from './ui/tabs.js?v=47';
 
 let state = null;
 let assets = null;

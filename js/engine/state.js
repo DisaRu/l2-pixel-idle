@@ -1,6 +1,6 @@
-import { ITEMS } from '../config/items.js?v=47';
-import { BASE_CLASSES, expForNextLevel, calculateHeroStats } from '../config/stats.js?v=47';
-import { ZONES } from '../config/zones.js?v=47';
+import { ITEMS } from '../config/items.js?v=48';
+import { BASE_CLASSES, expForNextLevel, calculateHeroStats } from '../config/stats.js?v=48';
+import { ZONES } from '../config/zones.js?v=48';
 
 const SAVE_KEY = 'l2_pixel_idle_v3';
 

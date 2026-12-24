@@ -1,17 +1,17 @@
-import { restoreCloudSession, registerAccount, loginAccount, logoutAccount, pullCloudSave, pushCloudSave, fetchCloudOpponents } from "./engine/cloud.js?v=47";
-import { PvpArenaEngine, isArenaEligibleHero } from './engine/arena.js?v=47';
-import { initAssets, getSprite, getIconSrc } from './assets.js?v=47';
-import { ITEMS } from './config/items.js?v=47';
-import { BASE_CLASSES, expForNextLevel, calculateHeroStats } from './config/stats.js?v=47';
-import { SKILLS } from './config/skills.js?v=47';
-import { ZONES } from './config/zones.js?v=47';
+import { restoreCloudSession, registerAccount, loginAccount, logoutAccount, pullCloudSave, pushCloudSave, fetchCloudOpponents, getCachedSessionUser, markCloudDirty, isCloudDirty, verifyLocalSaveIntegrity } from "./engine/cloud.js?v=48";
+import { PvpArenaEngine, isArenaEligibleHero } from './engine/arena.js?v=48';
+import { initAssets, getSprite, getIconSrc } from './assets.js?v=48';
+import { ITEMS } from './config/items.js?v=48';
+import { BASE_CLASSES, expForNextLevel, calculateHeroStats } from './config/stats.js?v=48';
+import { SKILLS } from './config/skills.js?v=48';
+import { ZONES } from './config/zones.js?v=48';
 import {
   createInitialState, loadState, saveState, getItemCount,
   simulateOfflineProgress, switchActiveHero, ensureHeroesRoster, saveRootToActiveHero,
   getHireCost, hireHero, tickBackgroundHeroes, getClassCount
-} from './engine/state.js?v=47';
-import { CombatEngine } from './engine/combat.js?v=47';
-import { renderTab } from './ui/tabs.js?v=47';
+} from './engine/state.js?v=48';
+import { CombatEngine } from './engine/combat.js?v=48';
+import { renderTab } from './ui/tabs.js?v=48';
 
 let state = null;
 let assets = null;
@@ -155,7 +155,7 @@ function openHireModal() {
       if (!hired) return;
       document.getElementById('modal').classList.add('hidden');
       if (combat) combat.resetZone();
-      saveState(state);
+      persistState(state);
       renderHeroBar();
       renderSkillBar();
       updateHud();
@@ -172,7 +172,7 @@ function handleSwitchHero(heroId) {
     combat.groundLoot = Array.isArray(state.groundLoot) ? state.groundLoot : [];
     combat.resetZone(true);
   }
-  saveState(state);
+  persistState(state);
   renderHeroBar();
   renderSkillBar();
   updateHud();
@@ -222,12 +222,17 @@ function renderSkillBar() {
     el.onclick = () => {
       const id = el.dataset.skill;
       state.enabledSkills[id] = !state.enabledSkills[id];
-      saveState(state);
+      persistState(state);
       renderSkillBar();
     };
   });
 }
 
+function persistState(st) {
+  if (!st) return;
+  saveState(st);
+  markCloudDirty(st);
+}
 function refreshTab() {
   const container = document.getElementById('tab-content');
   if (!container || !state) return;
@@ -236,20 +241,20 @@ function refreshTab() {
     renderSkillBar();
     updateHud();
     refreshTab();
-    saveState(state);
+    persistState(state);
   };
   renderTab(activeTab, container, state, assets, {
     pvpArena,
     onCloudSave: async () => {
       if (!state) return;
-      saveState(state);
+      persistState(state);
       const ok = await pushCloudSave(state, true);
       showToast(ok ? "Прогресс сохранён в облако!" : "Ошибка облачного сохранения");
       refreshTab();
     },
     onCloudLogout: async () => {
       if (state) {
-        saveState(state);
+        persistState(state);
         await pushCloudSave(state, true);
       }
       logoutAccount();
@@ -274,7 +279,7 @@ function refreshTab() {
       if (aw) aw.style.height = Math.min(Math.floor(window.innerHeight * 0.62), Math.max(180, window.innerHeight - 160)) + 'px';
       if (canvas) { canvas.height = 360; canvas.style.height = ''; }
       pvpArena = new PvpArenaEngine(canvas, assets, state, (res) => { pushCloudSave(state, true);
-        saveState(state);
+        persistState(state);
         renderHeroBar();
         updateHud();
         refreshTab();
@@ -326,7 +331,7 @@ function refreshTab() {
       renderHeroBar();
       updateHud();
       refreshTab();
-      saveState(state);
+      persistState(state);
     },
     onSpawnBoss: () => {
       if (combat && combat.spawnBoss()) {
@@ -429,7 +434,7 @@ function startGame(loadedState) {
         'В город (To Village)',
         () => {
           if (combat) combat.reviveInVillage();
-          saveState(state);
+          persistState(state);
           updateHud();
           refreshTab();
         }
@@ -495,8 +500,8 @@ setInterval(() => {
     saveAccum += dt;
     if (saveAccum >= 4) {
       saveAccum = 0;
-      saveState(state);
-      pushCloudSave(state);
+      persistState(state);
+      pushCloudSave(state, isCloudDirty());
     }
   }
 }, 250);
@@ -504,7 +509,7 @@ setInterval(() => {
 document.addEventListener('visibilitychange', () => {
   if (!state) return;
   if (document.hidden) {
-    saveState(state);
+    persistState(state);
   } else {
     const nowPerf = performance.now();
     const hiddenSec = Math.max(0, (nowPerf - lastSimTime) / 1000);
@@ -520,7 +525,7 @@ document.addEventListener('visibilitychange', () => {
         showToast(`Офлайн (${mins} мин): +${offline.kills} мобов, +${offline.totalAdena}a`);
       }
     }
-    saveState(state);
+    persistState(state);
     renderHeroBar();
     updateHud();
     refreshTab();
@@ -546,7 +551,7 @@ function loop(now) {
     saveAccum += Math.min(0.5, dt);
     if (saveAccum >= 4) {
       saveAccum = 0;
-      saveState(state);
+      persistState(state);
     }
   }
   requestAnimationFrame(loop);
@@ -555,13 +560,13 @@ function loop(now) {
 async function init() {
   await initAssets();
   assets = { get: getSprite, getUrl: getIconSrc };
-  document.getElementById('btn-ss').onclick = () => { if (state) { state.autoSs = !state.autoSs; saveState(state); } };
-  document.getElementById('btn-sps').onclick = () => { if (state) { state.autoSps = !state.autoSps; saveState(state); } };
-  document.getElementById('btn-rest').onclick = () => { if (state) { state.isSitting = !state.isSitting; saveState(state); } };
+  document.getElementById('btn-ss').onclick = () => { if (state) { state.autoSs = !state.autoSs; persistState(state); } };
+  document.getElementById('btn-sps').onclick = () => { if (state) { state.autoSps = !state.autoSps; persistState(state); } };
+  document.getElementById('btn-rest').onclick = () => { if (state) { state.isSitting = !state.isSitting; persistState(state); } };
   document.getElementById('btn-stop-exp').onclick = () => {
     if (!state) return;
     state.stopExp = !state.stopExp;
-    saveState(state);
+    persistState(state);
     updateHud();
     showToast(state.stopExp ? 'Опыт заморожен (фарм SP и спойла)' : 'Получение опыта включено');
   };
@@ -655,30 +660,55 @@ async function init() {
       refreshTab();
     };
   });
-  window.addEventListener('beforeunload', () => { if (state) saveState(state); });
-  const enterAccountFlow = async () => {
+  window.addEventListener('beforeunload', () => { if (state) persistState(state); });
+  const reconcileWithCloud = async (user) => {
     const cloudSave = await pullCloudSave();
+    const localSave = loadState();
+    const localValid = localSave && localSave.initialized && verifyLocalSaveIntegrity(localSave, user.id);
+
     if (cloudSave && cloudSave.initialized) {
-      const normalized = ensureHeroesRoster(cloudSave);
-      saveState(normalized);
-      startGame(normalized);
+      const cloudTs = cloudSave._serverTs || cloudSave.lastTick || 0;
+      const localTs = localValid ? (localSave.lastTick || 0) : 0;
+      // Облачный сейв берём только если локального нет/повреждён ИЛИ в облаке реально более свежий прогресс с другого устройства
+      if (!localValid || (!isCloudDirty() && cloudTs > localTs + 15000)) {
+        const normalized = ensureHeroesRoster(cloudSave);
+        normalized._cloudUserId = user.id;
+        saveState(normalized);
+        startGame(normalized);
+        return;
+      }
+    }
+
+    if (localValid) {
+      if (!state) startGame(localSave);
+      pushCloudSave(state || localSave, true);
       return;
     }
+
     showClassSelect(async (classId, name) => {
       const f = createInitialState(classId, name);
-      saveState(f);
-      await pushCloudSave(f, true);
+      f._cloudUserId = user.id;
+      persistState(f);
       startGame(f);
+      pushCloudSave(f, true);
     });
   };
 
-  restoreCloudSession().then((user) => {
-    if (user) {
-      enterAccountFlow();
-    } else {
-      showAuthScreen(() => enterAccountFlow());
-    }
-  });
+  const cachedUser = getCachedSessionUser();
+  const cachedLocal = loadState();
+  if (cachedUser && cachedLocal && cachedLocal.initialized && verifyLocalSaveIntegrity(cachedLocal, cachedUser.id)) {
+    // Мгновенный старт игры без ожидания медленного коннекта!
+    startGame(cachedLocal);
+    restoreCloudSession().then((u) => { if (u) reconcileWithCloud(u); });
+  } else {
+    restoreCloudSession().then((user) => {
+      if (user) {
+        reconcileWithCloud(user);
+      } else {
+        showAuthScreen((u) => reconcileWithCloud(u));
+      }
+    });
+  }
 }
 
 const boot = () => {

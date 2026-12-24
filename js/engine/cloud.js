@@ -1,4 +1,4 @@
-import { getSquadArenaPower, getHeroArenaStats } from './arena.js?v=47';
+import { getSquadArenaPower, getHeroArenaStats } from './arena.js?v=48';
 
 const SUPABASE_URL = "https://l2-api.napdf213.workers.dev";
 const SUPABASE_KEY = 'sb_publishable_VH9P-EES5ZHTrYQe_3WXUg_VCVYzQyj';
@@ -61,7 +61,14 @@ async function sbFetch(path, options = {}, useUserToken = true) {
   let lastErr = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const res = await fetch(`${SUPABASE_URL}${path}`, { ...options, headers });
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 6500);
+      let res;
+      try {
+        res = await fetch(`${SUPABASE_URL}${path}`, { ...options, headers, signal: ctrl.signal });
+      } finally {
+        clearTimeout(tid);
+      }
       const text = await res.text();
       let json = null;
       try { json = text ? JSON.parse(text) : null; } catch (_) {}
@@ -108,6 +115,49 @@ async function authRequest(path, options = {}) {
     }
     throw err;
   }
+}
+
+
+const DIRTY_KEY = "l2_cloud_dirty_v1";
+
+function computeSaveSig(state, uid) {
+  const raw = `${uid}|${state.adena || 0}|${state.sp || 0}|${state.level || 1}|${state.exp || 0}|${(state.heroes || []).map(h => h.level + ":" + h.exp).join(",")}`;
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+export function markCloudDirty(state) {
+  try {
+    if (session?.user?.id && state) {
+      state._cloudUserId = session.user.id;
+      state._cloudSig = computeSaveSig(state, session.user.id);
+    }
+    localStorage.setItem(DIRTY_KEY, "1");
+  } catch (_) {}
+}
+
+export function isCloudDirty() {
+  try { return localStorage.getItem(DIRTY_KEY) === "1"; } catch (_) { return false; }
+}
+
+function clearCloudDirty() {
+  try { localStorage.removeItem(DIRTY_KEY); } catch (_) {}
+}
+
+export function getCachedSessionUser() {
+  if (!session) loadSession();
+  return session?.access_token && session?.user ? session.user : null;
+}
+
+export function verifyLocalSaveIntegrity(state, uid) {
+  if (!state || !uid) return false;
+  if (state._cloudUserId && state._cloudUserId !== uid) return false;
+  if (!state._cloudSig) return true;
+  return state._cloudSig === computeSaveSig(state, uid);
 }
 
 export function getCloudStatus() {
@@ -177,20 +227,26 @@ export function buildDefenderSnapshot(state) {
 
 export async function restoreCloudSession() {
   loadSession();
-  if (!session?.access_token) return null;
+  if (!session?.access_token || !session?.user) return null;
+  updateStatusFromSession();
   try {
-    const user = await authRequest('/auth/v1/user', { method: 'GET' });
+    const user = await authRequest("/auth/v1/user", { method: "GET" });
     if (user?.id) {
       session.user = user;
       saveSession(session);
       updateStatusFromSession();
       return user;
     }
-  } catch (_) {
-    saveSession(null);
-    updateStatusFromSession();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) {
+      saveSession(null);
+      updateStatusFromSession();
+      return null;
+    }
+    // При временном сетевом лаге оставляем локальную кэш-сессию, чтобы игрок не вылетал
+    return session.user;
   }
-  return null;
+  return session.user;
 }
 
 export async function registerAccount(login, password) {
@@ -243,7 +299,7 @@ export async function pullCloudSave() {
       s.pvpRating = row.arena_rating ?? s.pvpRating ?? 1000;
       if (row.server_updated_at) {
         const srvTs = Date.parse(row.server_updated_at);
-        if (!Number.isNaN(srvTs) && srvTs > 0) s.lastTick = srvTs;
+        if (!Number.isNaN(srvTs) && srvTs > 0) { s.lastTick = srvTs; s._serverTs = srvTs; }
       }
       return s;
     }
@@ -294,6 +350,9 @@ export async function pushCloudSave(state, force = false) {
       });
     }
 
+    clearCloudDirty();
+    state._cloudUserId = uid;
+    state._cloudSig = computeSaveSig(state, uid);
     lastCloudSaveAt = now;
     cloudStatus.online = true;
     cloudStatus.lastSaved = new Date().toLocaleTimeString().slice(0, 5);
